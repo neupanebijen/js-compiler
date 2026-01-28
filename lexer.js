@@ -1,138 +1,155 @@
-// delimiters
-const delimiters = {
-  whitespace: [" ", "\n", "\t"], // Characters we truly want to throw away
-  syntax: ["(", ")", "{", "}", "[", "]", ";", ",", "."], // Characters we want to keep
-  operator: ["+", "-", "*", "/", "=", "!", "<", ">", "&", "|", "^", "%"],
-}
-
-// Delimiter
-export const delimitCode = (code) => {
-  let codeArray = []
-  let currentCode = ""
-  let inString = false
-
-  for (let i = 0; i < code.length; i++) {
-    let char = code[i]
-    let nextChar = code[i + 1]
-
-    // 1. Strings (Unchanged)
-    if (char === '"') {
-      currentCode += char
-      if (inString) {
-        codeArray.push(currentCode)
-        currentCode = ""
-        inString = false
-      } else {
-        inString = true
-      }
-      continue
-    }
-    if (inString) {
-      currentCode += char
-      continue
-    }
-
-    const isWhitespace = delimiters.whitespace.includes(char)
-    const isSyntax = delimiters.syntax.includes(char)
-    const isOp = delimiters.operator.includes(char)
-
-    // 2. If it's anything other than a normal letter, flush the buffer
-    if (isWhitespace || isSyntax || isOp) {
-      if (currentCode) {
-        codeArray.push(currentCode)
-        currentCode = ""
-      }
-    }
-
-    // 3. Handle Operators (Peeking logic)
-    if (isOp) {
-      if (
-        (char === "=" && nextChar === "=") ||
-        (char === "+" && nextChar === "+") ||
-        (char === "!" && nextChar === "=") ||
-        (char === "&" && nextChar === "&") ||
-        (char === "|" && nextChar === "|")
-      ) {
-        // Triple Equals check
-        if (char === "=" && nextChar === "=" && code[i + 2] === "=") {
-          codeArray.push("===")
-          i += 2
-        } else {
-          codeArray.push(char + nextChar)
-          i++
-        }
-      } else {
-        codeArray.push(char)
-      }
-      continue
-    }
-
-    // 4. Handle Syntax (KEEP these)
-    if (isSyntax) {
-      codeArray.push(char)
-      continue
-    }
-
-    // 5. Handle Whitespace (DISCARD these)
-    if (isWhitespace) {
-      continue
-    }
-
-    // 6. Normal Characters
-    currentCode += char
+export default class lexer {
+  constructor(code) {
+    this.code = code;
+    this.cursor = 0;
+    this.delimitChar = {
+      whitespace: [' ', '\n', '\t'], // Characters we truly want to throw away
+      syntax: ['(', ')', '{', '}', '[', ']', ';', ',', '.'], // Characters we want to keep
+      operator: ['+', '-', '*', '/', '=', '!', '<', '>', '&', '|', '^', '%'],
+    };
+    this.lexemes = [];
+    this.currentCode = '';
+    this.inString = false;
   }
 
-  if (currentCode) codeArray.push(currentCode)
-  return codeArray
+  updateCode(code) {
+    if (!code) throw new Error('No code found');
+    this.code = code;
+    this.cursor = 0;
+    this.lexemes = [];
+    this.currentCode = '';
+    this.inString = false;
+  }
+
+  peek() {
+    return this.code[this.cursor];
+  }
+
+  consume() {
+    return this.code[this.cursor++];
+  }
+
+  // check if whitespace
+  delimitWhitespace() {
+    if (this.delimitChar.whitespace.includes(this.peek())) {
+      if (this.currentCode) this.lexemes.push(this.currentCode);
+      this.currentCode = '';
+      this.consume();
+      return true;
+    }
+  }
+
+  // check if operator
+  delimitOperator() {
+    if (this.delimitChar.operator.includes(this.peek())) {
+      if (this.currentCode) this.lexemes.push(this.currentCode);
+      this.currentCode = '';
+
+      const validThird = ['===', '!=='];
+      const validSecond = [
+        '==',
+        '!=',
+        '<=',
+        '>=',
+        '&&',
+        '||',
+        '++',
+        '--',
+        '**',
+        '=>',
+        '+=',
+        '-=',
+        '*=',
+        '/=',
+        '%=',
+        '&=',
+        '|=',
+        '^=',
+        '<<',
+        '>>',
+      ];
+
+      let second = this.code[this.cursor + 1] || null;
+      let third = this.code[this.cursor + 2] || null;
+
+      if (this.delimitChar.operator.includes(second)) {
+        const secondMatch = this.peek() + second;
+        if (this.delimitChar.operator.includes(third)) {
+          const thirdMatch = secondMatch + third;
+          if (validThird.includes(thirdMatch)) {
+            this.lexemes.push(thirdMatch);
+            this.consume();
+            this.consume();
+            this.consume();
+            return true;
+          }
+        }
+        if (validSecond.includes(secondMatch)) {
+          this.lexemes.push(secondMatch);
+          this.consume();
+          this.consume();
+          return true;
+        }
+      }
+
+      this.lexemes.push(this.consume());
+
+      return true;
+    }
+  }
+
+  //check if a syntax
+  delimitSyntax() {
+    if (this.delimitChar.syntax.includes(this.peek())) {
+      if (this.currentCode) this.lexemes.push(this.currentCode);
+      this.currentCode = '';
+      this.lexemes.push(this.consume());
+      return true;
+    }
+  }
+
+  delimitString() {
+    if (this.peek() === '"' || this.peek() === "'") {
+      // move into delimitString function
+      if (!this.inString) {
+        if (this.currentCode) this.lexemes.push(this.currentCode);
+        this.currentCode = this.consume(); // replace the current code
+        this.inString = true;
+        return true;
+      }
+      this.currentCode += this.consume(); //basic version to define string before token is assigned
+      this.lexemes.push(this.currentCode);
+      this.currentCode = '';
+      this.inString = false;
+      return true;
+    }
+
+    if (this.inString) {
+      this.currentCode += this.consume();
+      return true;
+    }
+  }
+
+  delimit() {
+    if (!this.code) throw new Error('No code found');
+
+    while (this.cursor < this.code.length) {
+      if (this.delimitString()) continue;
+      if (this.delimitWhitespace()) continue;
+      if (this.delimitSyntax()) continue;
+      if (this.delimitOperator()) continue;
+
+      this.currentCode += this.consume();
+    }
+
+    if (this.currentCode) this.lexemes.push(this.currentCode);
+    // Error if inString is still true here
+    const msg = '`';
+    if (this.inString) throw new Error(`Unterminated string literal`);
+  }
 }
-// Gets the code
-// intialize
-// codeArray - store the individual lexemes
-// currentCode - current incomplete lexeme for looping
-// start the loop on each character of the code
-// if the char is not in the delimiters list add it to the current code and next loop
-// if the char is in the delimiters list
-// add the currentCode to the codeArray if the currentCode is not empty
-// set currentCode to empty
-// if the delimiter is a skip delimiter go to next loop
-// if the delimiter is not a skip delimiter
-// add it to the codeArray
 
-// Tokens:
-const keywords = [
-  "const",
-  "let",
-  "var",
-  "function",
-  "if",
-  "else",
-  "return",
-  "true",
-  "false",
-]
-
-export const tokenize = (lexemes) => {
-  return lexemes.map((lexeme) => {
-    if (keywords.includes(lexeme)) {
-      return { type: "KEYWORD", value: lexeme }
-    }
-
-    if (lexeme.startsWith('"') || lexeme.startsWith("'")) {
-      return { type: "STRING", value: lexeme }
-    }
-
-    if (!isNaN(lexeme) && lexeme.trim() !== "") {
-      return { type: "NUMBER", value: lexeme }
-    }
-
-    if (delimiters.operator.includes(lexeme[0])) {
-      return { type: "OPERATOR", value: lexeme }
-    }
-
-    if (delimiters.syntax.includes(lexeme)) {
-      return { type: "PUNCTUATION", value: lexeme }
-    }
-
-    return { type: "IDENTIFIER", value: lexeme }
-  })
-}
+/// decimal . will break number literals
+// no string escape handeling yet
+// this.lexemes
+// handle clousers - throw errors if from the wrong binding
