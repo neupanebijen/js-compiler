@@ -87,7 +87,7 @@ export default class Evaluator {
   evalVariableDeclaration(node) {
     const value = this._eval(node.value);
 
-    this.symbolTable.assign(node.identifier, {
+    this.symbolTable.define(node.identifier, {
       kind: node.kind,
       value: value,
     });

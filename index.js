@@ -1,26 +1,28 @@
-import { delimitCode, tokenize } from "./lexer.js"
-import Parser from "./parser.js"
-import SymbolTable from "./symbolTable.js"
-import Evaluator from "./evaluator.js"
+import Lexer from './lexer.js';
+import Parser from './parser.js';
+import Evaluator from './evaluator.js';
+import Lexer from './lexer.js';
 
-console.log("Compiler Started")
+console.log('Compiler Started');
 
-const codeForm = document.getElementById("codeForm")
+const codeForm = document.getElementById('codeForm');
 
 const handleCodeSubmit = (e) => {
-  e.preventDefault()
+  e.preventDefault();
   try {
-    const code = document.getElementById("codeEntry").value
-    const lexemes = delimitCode(code)
-    const tokens = tokenize(lexemes)
-    const parser = new Parser(tokens)
-    const ast = parser.parse()
+    const code = document.getElementById('codeEntry').value;
 
-    const evaluator = new Evaluator()
-    return evaluator.evaluate(ast, parser.symbolTable)
+    const lexer = new Lexer(code);
+    const tokens = lexer.getTokens();
+
+    const parser = new Parser(tokens);
+    const ast = parser.parse();
+
+    const evaluator = new Evaluator();
+    return evaluator.evaluate(ast, parser.symbolTable);
   } catch (e) {
-    console.error("Compilation failed", e.message)
+    console.error('Compilation failed', e.message);
   }
-}
+};
 
-codeForm.addEventListener("submit", handleCodeSubmit)
+codeForm.addEventListener('submit', handleCodeSubmit);
